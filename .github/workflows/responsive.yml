@@ -2,8 +2,7 @@ name: Responsive validation
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [feat/adaptive-game-viewport]
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read
@@ -52,6 +51,7 @@ jobs:
 
   preview:
     name: Portable preview (no deployment)
+    if: github.ref != 'refs/heads/main'
     needs: responsive
     runs-on: ubuntu-24.04
     timeout-minutes: 10
