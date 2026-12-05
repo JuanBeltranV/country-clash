@@ -1,0 +1,52 @@
+// Run after npm run build, with Vite preview on 127.0.0.1:5173.
+// Install browser tooling locally: npm install --no-save --package-lock=false @playwright/test@1.56.1
+import assert from 'node:assert/strict';
+import { chromium } from '@playwright/test';
+
+const views = [[320,480],[320,568],[360,640],[375,667],[390,844],[412,915],[430,932],[768,1024],[820,1180],[884,1104],[1024,1366],[568,320],[667,375],[915,412],[1024,600],[1280,720],[1366,768],[1920,1080],[2560,1440],[3440,1440],[3840,2160],[900,900],[800,750],[600,600],[500,500],[280,653]];
+const flag = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200"><rect width="300" height="200" fill="red"/><rect width="300" height="100" fill="white"/></svg>');
+const countries = [
+  { name: { common: 'Democratic Republic of the Congo' }, population: 1450000000, cca2: 'CD', cca3: 'COD', ccn3: '180', flags: { svg: flag } },
+  { name: { common: 'Central African Republic' }, population: 5000000, cca2: 'CF', cca3: 'CAF', ccn3: '140', flags: { svg: flag } },
+];
+const browser = await chromium.launch();
+let failed = 0;
+for (const [width, height] of views) {
+  const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const label = width + 'x' + height;
+  try {
+    await page.route('https://restcountries.com/**', route => route.fulfill({ json: countries }));
+    await page.goto(process.env.CC_URL || 'http://127.0.0.1:5173/country-clash/');
+    await page.locator('.card').first().waitFor();
+    assert.equal(await page.locator('.card').count(), 2);
+    async function verify(stage) {
+      const result = await page.evaluate(() => {
+        const bounds = e => { const r = e.getBoundingClientRect(); return { x:r.x, y:r.y, w:r.width, h:r.height, right:r.right, bottom:r.bottom }; };
+        const elements = [...document.querySelectorAll('.top,.board,.footer,.card,.outline,.flag,.name,.meta,.pop,.score,.vs,.modal')];
+        const cards = [...document.querySelectorAll('.card')];
+        return { scrollWidth:document.documentElement.scrollWidth, scrollHeight:document.documentElement.scrollHeight, elements:elements.map(bounds), cards:cards.map(bounds), media:[...document.querySelectorAll('.outline,.flag')].map(bounds), contained:cards.every(card => {const c=bounds(card);return [...card.querySelectorAll('.outline,.flag,.name,.meta,.pop')].every(e=>{const r=bounds(e);return r.x>=c.x-1&&r.y>=c.y-1&&r.right<=c.right+1&&r.bottom<=c.bottom+1;});}) };
+      });
+      assert.ok(result.scrollWidth <= width+1 && result.scrollHeight <= height+1, stage + ': document overflow');
+      for (const r of result.elements) assert.ok(r.x>=-1 && r.y>=-1 && r.right<=width+1 && r.bottom<=height+1, stage + ': element outside viewport ' + JSON.stringify(r));
+      assert.ok(result.contained, stage + ': content outside card');
+      assert.ok(result.media.every(r=>r.w>=24&&r.h>=24), stage + ': map or flag too small');
+      assert.ok(Math.abs(result.cards[0].w-result.cards[1].w)<=1 && Math.abs(result.cards[0].h-result.cards[1].h)<=1, stage + ': unequal cards');
+      if (width<=430 && width/height<=.8) assert.ok(result.cards[0].w>=width*.9, stage + ': portrait card under 90% of viewport width');
+    }
+    await verify('initial');
+    await page.getByRole('button', { name: 'Elegir Central African Republic' }).click();
+    await page.locator('.pop').first().waitFor();
+    await verify('revealed');
+    await page.locator('.modal').waitFor();
+    await verify('loss modal');
+    await page.getByRole('button', { name: 'Reiniciar partida' }).click();
+    await page.locator('.modal').waitFor({ state:'detached' });
+    await verify('restart');
+    console.log('PASS ' + label);
+  } catch (error) {
+    failed++;
+    console.error('FAIL ' + label + ': ' + error.message);
+  } finally { await page.close(); }
+}
+await browser.close();
+if (failed) process.exitCode = 1;
