@@ -1,0 +1,75 @@
+name: Responsive validation
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: responsive-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+jobs:
+  responsive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Verify responsive layout
+        env:
+          CC_BROWSER: ${{ matrix.browser }}
+        run: |
+          npm run preview -- --host 127.0.0.1 > preview.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5173/country-clash/ > /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:5173/country-clash/ > /dev/null
+          node tests/responsive.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: responsive-${{ matrix.browser }}
+          path: |
+            test-results/
+            preview.log
+          if-no-files-found: ignore
+
+  preview:
+    name: Portable preview (no deployment)
+    if: github.ref != 'refs/heads/main'
+    needs: responsive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build relocatable preview
+        run: |
+          npm run build -- --base ./
+          mkdir -p preview-package
+          cp -R dist preview-package/country-clash
+          cp docs/preview-local.md preview-package/LEEME.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: country-clash-preview
+          path: preview-package/
+          retention-days: 14

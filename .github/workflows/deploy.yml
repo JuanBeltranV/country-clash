@@ -2,49 +2,92 @@ name: Deploy Vite to GitHub Pages
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: "pages"
+  group: pages
   cancel-in-progress: false
 
 jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/responsive.yml
+    permissions:
+      contents: read
+
   build:
-    runs-on: ubuntu-latest
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      assets: ${{ steps.assets.outputs.paths }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: "npm"
-
-      - name: Install deps
-        run: npm ci
-
-      - name: Build
-        run: npm run build
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Record built asset fingerprints
+        id: assets
+        run: |
+          assets=$(grep -oE '/country-clash/assets/[^"]+\.(js|css)' dist/index.html | sort -u | tr '\n' ' ')
+          test -n "$assets"
+          echo "paths=$assets" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@v3
         with:
           path: ./dist
 
   deploy:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  smoke:
+    name: Verify published build
+    needs: [build, deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      SITE_URL: ${{ needs.deploy.outputs.url }}
+      EXPECTED_ASSETS: ${{ needs.build.outputs.assets }}
+    steps:
+      - name: Verify public HTML and current assets
+        run: |
+          test -n "$SITE_URL"
+          test -n "$EXPECTED_ASSETS"
+          for attempt in $(seq 1 15); do
+            if curl -fsSL --max-time 10 "${SITE_URL%/}/?v=$GITHUB_SHA" -o published.html; then
+              matches=true
+              for asset in $EXPECTED_ASSETS; do
+                if ! grep -Fq "$asset" published.html || ! curl -fsSL --max-time 10 "${SITE_URL%/}/assets/${asset##*/}" -o /dev/null; then
+                  matches=false
+                  break
+                fi
+              done
+              if [ "$matches" = true ]; then
+                echo "Published HTML and fingerprinted JS/CSS verified: $SITE_URL"
+                exit 0
+              fi
+            fi
+            sleep 5
+          done
+          echo "::error::Published page does not match the current build or its assets are unavailable."
+          exit 1
