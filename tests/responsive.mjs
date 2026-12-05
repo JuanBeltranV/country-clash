@@ -39,11 +39,17 @@ for (const [width, height] of views) {
       if (width<=430 && width/height<=.8) assert.ok(result.cards[0].w>=width*.9, stage + ': portrait card under 90% of viewport width');
     }
     await verify('initial');
+    if (['412x915','915x412','320x568','768x1024','1366x768','1920x1080','2560x1440'].includes(label)) {
+      await page.screenshot({ path: 'test-results/' + engine + '-' + label + '-initial.png' });
+    }
     await page.getByRole('button', { name: 'Elegir Central African Republic' }).click();
     await page.locator('.pop').first().waitFor();
     await verify('revealed');
     await page.locator('.modal').waitFor();
     await verify('loss modal');
+    if (['412x915','915x412','1366x768'].includes(label)) {
+      await page.screenshot({ path: 'test-results/' + engine + '-' + label + '-loss.png' });
+    }
     await page.getByRole('button', { name: 'Reiniciar partida' }).click();
     await page.locator('.modal').waitFor({ state:'detached' });
     await verify('restart');
