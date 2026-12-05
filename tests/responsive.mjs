@@ -44,6 +44,7 @@ for (const [width, height] of views) {
     }
     await page.getByRole('button', { name: 'Elegir Central African Republic' }).click();
     await page.locator('.pop').first().waitFor();
+    assert.equal(await page.locator('.card:disabled').count(), 2, 'Both choices must be disabled during reveal');
     await verify('revealed');
     await page.locator('.modal').waitFor();
     await verify('loss modal');
@@ -53,6 +54,15 @@ for (const [width, height] of views) {
     await page.getByRole('button', { name: 'Reiniciar partida' }).click();
     await page.locator('.modal').waitFor({ state:'detached' });
     await verify('restart');
+    assert.equal(await page.locator('.card:disabled').count(), 0);
+    await page.getByRole('button', { name: 'Elegir Democratic Republic of the Congo' }).click();
+    await page.getByRole('heading', { name: '¡Ganaste!' }).waitFor();
+    await verify('win modal');
+    assert.match(await page.locator('.score').innerText(), /Puntaje:\s*1/);
+    await page.getByRole('button', { name: 'Reiniciar partida' }).click();
+    await page.locator('.modal').waitFor({ state: 'detached' });
+    await verify('restart after win');
+    assert.match(await page.locator('.score').innerText(), /Mejor:\s*1/);
     console.log('PASS ' + engine + ' ' + label);
   } catch (error) {
     failed++;

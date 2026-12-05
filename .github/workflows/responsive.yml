@@ -10,7 +10,18 @@ concurrency:
   group: responsive-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 jobs:
+  game-engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+
   responsive:
+    needs: game-engine
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -52,7 +63,7 @@ jobs:
   preview:
     name: Portable preview (no deployment)
     if: github.ref != 'refs/heads/main'
-    needs: responsive
+    needs: [responsive, game-engine]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
