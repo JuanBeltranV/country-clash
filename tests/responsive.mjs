@@ -30,7 +30,7 @@ for (const [width, height] of views) {
         const bounds = e => { const r = e.getBoundingClientRect(); return { x:r.x, y:r.y, w:r.width, h:r.height, right:r.right, bottom:r.bottom }; };
         const elements = [...document.querySelectorAll('.top,.board,.footer,.card,.outline,.flag,.name,.meta,.pop,.score,.vs,.modal')];
         const cards = [...document.querySelectorAll('.card')];
-        return { scrollWidth:document.documentElement.scrollWidth, scrollHeight:document.documentElement.scrollHeight, elements:elements.map(bounds), cards:cards.map(bounds), vs:bounds(document.querySelector('.vs')), media:[...document.querySelectorAll('.outline,.flag')].map(bounds), contained:cards.every(card => {const c=bounds(card);return [...card.querySelectorAll('.outline,.flag,.name,.meta,.pop')].every(e=>{const r=bounds(e);return r.x>=c.x-1&&r.y>=c.y-1&&r.right<=c.right+1&&r.bottom<=c.bottom+1;});}) };
+        return { scrollWidth:document.documentElement.scrollWidth, scrollHeight:document.documentElement.scrollHeight, elements:elements.map(bounds), cards:cards.map(bounds), parts:cards.map(card=>Object.fromEntries(['.name','.meta','.outline','.flag'].map(selector=>[selector,bounds(card.querySelector(selector))]))), vs:bounds(document.querySelector('.vs')), media:[...document.querySelectorAll('.outline,.flag')].map(bounds), contained:cards.every(card => {const c=bounds(card);return [...card.querySelectorAll('.outline,.flag,.name,.meta,.pop')].every(e=>{const r=bounds(e);return r.x>=c.x-1&&r.y>=c.y-1&&r.right<=c.right+1&&r.bottom<=c.bottom+1;});}) };
       });
       assert.ok(result.scrollWidth <= width+1 && result.scrollHeight <= height+1, stage + ': document overflow');
       for (const r of result.elements) assert.ok(r.x>=-1 && r.y>=-1 && r.right<=width+1 && r.bottom<=height+1, stage + ': element outside viewport ' + JSON.stringify(r));
@@ -45,6 +45,14 @@ for (const [width, height] of views) {
       const targetY = stacked ? (first.bottom + second.y) / 2 : (cy(first) + cy(second)) / 2;
       assert.ok(Math.abs(cx(result.vs) - targetX) <= 1.5, stage + ': VS not horizontally centered');
       assert.ok(Math.abs(cy(result.vs) - targetY) <= 1.5, stage + ': VS not vertically centered');
+      if (stacked) {
+        const [upper, lower] = result.parts;
+        const endsBefore = (a,b) => a.bottom <= b.y + 1;
+        assert.ok(endsBefore(upper['.outline'],upper['.name']) && endsBefore(upper['.flag'],upper['.name']), stage + ': upper media must precede name');
+        assert.ok(endsBefore(upper['.name'],upper['.meta']), stage + ': upper population must follow name');
+        assert.ok(endsBefore(lower['.name'],lower['.meta']), stage + ': lower name must precede population');
+        assert.ok(endsBefore(lower['.meta'],lower['.outline']) && endsBefore(lower['.meta'],lower['.flag']), stage + ': lower population must precede media');
+      }
       if (width<=430 && width/height<=.8) assert.ok(result.cards[0].w>=width*.9, stage + ': portrait card under 90% of viewport width');
     }
     await verify('initial');
@@ -58,7 +66,7 @@ for (const [width, height] of views) {
     assert.equal(await page.locator('.pop.emph').first().evaluate(e => getComputedStyle(e).animationName), 'none', 'Reduced motion must disable reveal animation');
     if (width <= 430 && width / height <= .8) {
       const size = await page.locator('.pop').first().evaluate(e => parseFloat(getComputedStyle(e).fontSize));
-      assert.ok(size >= 18.3, 'Portrait population should be at least 1.15rem');
+      assert.ok(size >= Math.min(32,Math.max(20,width*.068)) - .2, 'Portrait population should use the increased responsive size');
     }
     assert.equal(await page.locator('.card-incorrect .answer-feedback').count(), 1);
     assert.match(await page.locator('.sr-only').innerText(), /Incorrecto/);
@@ -87,12 +95,16 @@ for (const [width, height] of views) {
       const results = pops.map(pop => {
         const p = pop.getBoundingClientRect();
         const c = pop.closest('.card').getBoundingClientRect();
-        const name = pop.closest('.card').querySelector('.name').getBoundingClientRect();
+        const card = pop.closest('.card');
+        const name = card.querySelector('.name').getBoundingClientRect();
+        const media = ['.outline','.flag'].map(selector => card.querySelector(selector).getBoundingClientRect());
+        const badge = card.querySelector('.answer-feedback')?.getBoundingClientRect();
+        const overlaps = (a,b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
         const range = document.createRange();
         range.selectNodeContents(pop);
         const text = range.getBoundingClientRect();
         const within = r => r.left >= c.left - 1 && r.right <= c.right + 1 && r.top >= c.top - 1 && r.bottom <= c.bottom + 1;
-        return { scale: new DOMMatrixReadOnly(getComputedStyle(pop).transform).a, contained: within(p) && within(text), noNameOverlap: p.top >= name.bottom - 1 };
+        return { scale: new DOMMatrixReadOnly(getComputedStyle(pop).transform).a, contained: within(p) && within(text), noNameOverlap: !overlaps(p,name), noMediaOverlap: media.every(r=>!overlaps(p,r)), noBadgeOverlap: !badge || (!overlaps(p,badge) && !overlaps(name,badge)) };
       });
       const geometry = { results, width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight };
       return geometry;
@@ -100,7 +112,7 @@ for (const [width, height] of views) {
     assert.ok(peak, 'Both reveal animations must exist');
     for (const m of peak.results) {
       assert.ok(Math.abs(m.scale - 1.10) <= .015, 'Reveal must reach 110% scale');
-      assert.ok(m.contained && m.noNameOverlap, 'Animated population exceeds card or overlaps name');
+      assert.ok(m.contained && m.noNameOverlap && m.noMediaOverlap && m.noBadgeOverlap, 'Animated population exceeds card or overlaps name, media or feedback');
     }
     assert.ok(peak.width <= width+1 && peak.height <= height+1, 'Animation causes viewport overflow');
     console.log('PASS animation ' + engine + ' ' + label);

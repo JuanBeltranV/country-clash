@@ -95,8 +95,18 @@
   .flag { max-height: 100%; }
   .name { font-size: clamp(1.05rem, 4.6vw, 1.65rem); }
   .meta { font-size: clamp(.85rem, 3.4vw, 1.15rem); min-height: 1.6em; }
-  .pop { font-size: clamp(1.15rem, 5.6vw, 1.75rem); }
-  .meta { min-height: max(1.6em, 2rem); }
+  /* Both comparisons stay next to the central VS. The lower card reads
+     name, population, then map/flag; the upper card keeps its original order. */
+  .board > .card:last-child {
+    grid-template-areas: "name name" "meta meta" "map flag";
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .pop { font-size: clamp(1.25rem, 6.8vw, 2rem); }
+  .meta { min-height: clamp(2rem, 8vw, 2.5rem); }
+  .board > .card:last-child .answer-feedback {
+    top: auto;
+    bottom: 8px;
+  }
   .vs { width: clamp(28px, 8vw, 48px); height: clamp(28px, 8vw, 48px); font-size: clamp(.9rem, 4vw, 1.4rem); }
 }
 /* Short, wide viewports: preserve both choices without a tall media stack. */
