@@ -93,7 +93,7 @@
   }
   .outline svg, .outline-fallback { max-width: 100%; max-height: 100%; }
   .flag { max-height: 100%; }
-  .name { font-size: clamp(1.05rem, 4.6vw, 1.65rem); }
+  .name { font-size: clamp(1.15rem, 5.2vw, 1.9rem); min-height: 2.2em; }
   .meta { font-size: clamp(.85rem, 3.4vw, 1.15rem); min-height: 1.6em; }
   /* Both comparisons stay next to the central VS. The lower card reads
      name, population, then map/flag; the upper card keeps its original order. */
@@ -101,8 +101,8 @@
     grid-template-areas: "name name" "meta meta" "map flag";
     grid-template-rows: auto auto minmax(0, 1fr);
   }
-  .pop { font-size: clamp(1.25rem, 6.8vw, 2rem); }
-  .meta { min-height: clamp(2rem, 8vw, 2.5rem); }
+  .pop { font-size: clamp(1.35rem, 7.6vw, 2.2rem); }
+  .meta { min-height: clamp(2rem, 9.5vw, 2.8rem); }
   .board > .card:last-child .answer-feedback {
     top: auto;
     bottom: 8px;
@@ -126,6 +126,17 @@
 }
 @media (hover: none), (max-height: 700px) {
   .card:hover { transform: none; }
+}
+/* Touch users cannot hover, so the map remains legible at rest.
+   Keep the desktop palette and hover behavior unchanged. */
+@media (hover: none), (pointer: coarse) {
+  .outline svg path {
+    fill: #1e293b;
+    stroke: #93c5fd;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+    filter: drop-shadow(0 0 5px rgba(147, 197, 253, .32));
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .card, .btn { transition: none; }
