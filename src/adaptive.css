@@ -180,6 +180,11 @@
    Keep the population row reserved so a reveal never shifts the layout. */
 @media (max-aspect-ratio: 4/5) and (max-width: 600px) {
   .card .hidden { display: none; }
+  /* Mirror the two cards so both population rows face the central VS. */
+  .board > .card:last-child {
+    grid-template-areas: "meta meta" "name name" "map flag";
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
   .score {
     font-size: clamp(1.1rem, 5vw, 1.45rem);
     padding: clamp(6px, 1vh, 10px) clamp(10px, 3vw, 18px);
