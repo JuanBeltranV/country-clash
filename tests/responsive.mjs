@@ -60,6 +60,21 @@ for (const [width, height] of views) {
       if (stacked) assert.ok(result.cards[0].w>=width*.94, stage + ': portrait card under 94% of viewport width');
     }
     await verify('initial');
+    const mobileCleanup = width <= 600 && width / height <= .8;
+    const initialUI = await page.evaluate(() => ({
+      questionVisible: [...document.querySelectorAll('.card .hidden')].map(e => getComputedStyle(e).display !== 'none'),
+      headerVisible: !!document.querySelector('.top p').getClientRects().length,
+      scoreFont: parseFloat(getComputedStyle(document.querySelector('.score')).fontSize),
+      scoreWidth: document.querySelector('.score').getBoundingClientRect().width
+    }));
+    assert.equal(initialUI.questionVisible.length,2,'Both unknown population placeholders must exist');
+    assert.ok(initialUI.questionVisible.every(v=>v===!mobileCleanup),'Question visibility must match compact portrait layout');
+    assert.ok(initialUI.headerVisible,'Main question must remain visible');
+    if(mobileCleanup) {
+      assert.ok(Math.abs(initialUI.scoreFont-Math.min(23.2,Math.max(17.6,width*.05)))<=.2,'Mobile score font size');
+      assert.ok(initialUI.scoreWidth<=width,'Mobile score fits viewport');
+      console.log('PASS mobile cleanup '+engine+' '+label);
+    }
     if (['268x499','412x730','412x915','980x1650','915x412','320x568','768x1024','1024x768','1366x768','1920x1080','2560x1440'].includes(label)) {
       await page.screenshot({ path: 'test-results/' + engine + '-' + label + '-initial.png' });
     }
@@ -137,6 +152,7 @@ for (const [width, height] of views) {
     await page.getByRole('button', { name: 'Reiniciar partida' }).click();
     await page.locator('.modal').waitFor({ state: 'detached' });
     await verify('restart after win');
+    if(mobileCleanup) assert.ok(await page.locator('.card .hidden').evaluateAll(elements=>elements.every(e=>getComputedStyle(e).display==='none')),'Unknown population stays hidden after restart');
     assert.match(await page.locator('.score').innerText(), /Mejor:\s*1/);
     await page.reload();
     await page.locator('.card').first().waitFor();
