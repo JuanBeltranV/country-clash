@@ -54,8 +54,15 @@ for (const [width, height] of views) {
         const endsBefore = (a,b) => a.bottom <= b.y + 1;
         assert.ok(endsBefore(upper['.outline'],upper['.name']) && endsBefore(upper['.flag'],upper['.name']), stage + ': upper media must precede name');
         assert.ok(endsBefore(upper['.name'],upper['.meta']), stage + ': upper population must follow name');
-        assert.ok(endsBefore(lower['.name'],lower['.meta']), stage + ': lower name must precede population');
-        assert.ok(endsBefore(lower['.meta'],lower['.outline']) && endsBefore(lower['.meta'],lower['.flag']), stage + ': lower population must precede media');
+        if (width <= 600) {
+          assert.ok(endsBefore(lower['.meta'],lower['.name']), stage + ': phone lower population must precede name');
+          assert.ok(endsBefore(lower['.name'],lower['.outline']) && endsBefore(lower['.name'],lower['.flag']), stage + ': phone lower name must precede media');
+          assert.ok(Math.abs((first.bottom-upper['.meta'].bottom)-(lower['.meta'].y-second.y))<=1.5, stage + ': population rows must mirror the inner card edges');
+          assert.ok(Math.abs(cx(upper['.meta'])-cx(result.vs))<=1.5 && Math.abs(cx(lower['.meta'])-cx(result.vs))<=1.5, stage + ': population rows must align with VS');
+        } else {
+          assert.ok(endsBefore(lower['.name'],lower['.meta']), stage + ': tablet lower name must precede population');
+          assert.ok(endsBefore(lower['.meta'],lower['.outline']) && endsBefore(lower['.meta'],lower['.flag']), stage + ': tablet lower population must precede media');
+        }
       }
       if (stacked) assert.ok(result.cards[0].w>=width*.94, stage + ': portrait card under 94% of viewport width');
     }
@@ -82,6 +89,9 @@ for (const [width, height] of views) {
     await page.locator('.pop').first().waitFor();
     assert.equal(await page.locator('.card:disabled').count(), 2, 'Both choices must be disabled during reveal');
     await verify('revealed');
+    if (mobileCleanup && ['268x499','412x730','412x915'].includes(label)) {
+      await page.screenshot({path:'test-results/'+engine+'-'+label+'-mirrored-population.png'});
+    }
     assert.equal(await page.locator('.pop.emph').first().evaluate(e => getComputedStyle(e).animationName), 'none', 'Reduced motion must disable reveal animation');
     const fontSizes = await page.evaluate(() => ({
       population:parseFloat(getComputedStyle(document.querySelector('.pop')).fontSize),
