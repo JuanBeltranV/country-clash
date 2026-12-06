@@ -66,7 +66,9 @@ for (const [width, height] of views) {
     assert.equal(await page.locator('.pop.emph').first().evaluate(e => getComputedStyle(e).animationName), 'none', 'Reduced motion must disable reveal animation');
     if (width <= 430 && width / height <= .8) {
       const size = await page.locator('.pop').first().evaluate(e => parseFloat(getComputedStyle(e).fontSize));
-      assert.ok(size >= Math.min(32,Math.max(20,width*.068)) - .2, 'Portrait population should use the increased responsive size');
+      assert.ok(Math.abs(size - Math.min(35.2,Math.max(21.6,width*.076))) <= .2, 'Portrait population should use the new larger size');
+      const names = await page.locator('.name').evaluateAll(elements => elements.map(e => parseFloat(getComputedStyle(e).fontSize)));
+      assert.ok(names.every(size => Math.abs(size - Math.min(30.4,Math.max(18.4,width*.052))) <= .2), 'Portrait names should use the larger size');
     }
     assert.equal(await page.locator('.card-incorrect .answer-feedback').count(), 1);
     assert.match(await page.locator('.sr-only').innerText(), /Incorrecto/);
@@ -134,6 +136,32 @@ for (const [width, height] of views) {
     console.error('FAIL ' + engine + ' ' + label + ': ' + error.message);
     await page.screenshot({ path: 'test-results/' + engine + '-' + label + '.png', fullPage: true }).catch(() => {});
   } finally { await page.close(); }
+}
+// Compare actual touch and mouse contexts without relying on hover.
+if (engine === 'chromium') {
+  for (const touch of [true, false]) {
+    const page = await browser.newPage({ viewport: touch ? {width:412,height:915} : {width:2560,height:1440}, hasTouch:touch, isMobile:touch, reducedMotion:'reduce' });
+    try {
+      await page.route('https://restcountries.com/**', route => route.fulfill({ json: countries, headers: {'access-control-allow-origin':'*'} }));
+      await page.goto(process.env.CC_URL || 'http://127.0.0.1:5173/country-clash/');
+      await page.locator('.outline svg path').first().waitFor();
+      const result = await page.evaluate(() => {
+        const p = document.querySelector('.outline svg path');
+        const s = getComputedStyle(p);
+        return { touch:matchMedia('(hover: none), (pointer: coarse)').matches, stroke:s.stroke, fill:s.fill, width:parseFloat(s.strokeWidth), filter:s.filter };
+      });
+      assert.equal(result.touch,touch,'Expected pointer media query');
+      assert.equal(result.stroke,touch?'rgb(147, 197, 253)':'rgb(67, 81, 101)','Map outline color at rest');
+      assert.equal(result.fill,touch?'rgb(30, 41, 59)':'rgb(15, 23, 42)','Map fill color at rest');
+      assert.equal(result.width,touch?1.5:1.1,'Map stroke width at rest');
+      assert.equal(result.filter.includes('drop-shadow'),touch,'Only touch has a persistent glow');
+      await page.screenshot({path:'test-results/chromium-map-'+(touch?'touch':'desktop')+'.png'});
+      console.log('PASS map contrast '+(touch?'touch':'desktop'));
+    } catch(error) {
+      failed++;
+      console.error('FAIL map contrast '+(touch?'touch':'desktop')+': '+error.message);
+    } finally { await page.close(); }
+  }
 }
 await browser.close();
 if (failed) process.exitCode = 1;
