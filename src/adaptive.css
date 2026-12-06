@@ -77,11 +77,11 @@
 @media (max-aspect-ratio: 4/5) {
   .wrapper { min-height: 27rem; }
   .board {
-    grid-template-columns: minmax(0, 720px);
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
     justify-content: center;
     gap: clamp(5px, 1vh, 12px);
-    padding: 6px clamp(8px, 3vw, 24px);
+    padding: 6px clamp(6px, 2vw, 20px);
   }
   .card {
     grid-template-areas: "map flag" "name name" "meta meta";
@@ -93,7 +93,7 @@
   }
   .outline svg, .outline-fallback { max-width: 100%; max-height: 100%; }
   .flag { max-height: 100%; }
-  .name { font-size: clamp(1.15rem, 5.2vw, 1.9rem); min-height: 2.2em; }
+  .name { font-size: clamp(1.25rem, 6.4vw, 2.75rem); min-height: 2.2em; }
   .meta { font-size: clamp(.85rem, 3.4vw, 1.15rem); min-height: 1.6em; }
   /* Both comparisons stay next to the central VS. The lower card reads
      name, population, then map/flag; the upper card keeps its original order. */
@@ -101,13 +101,26 @@
     grid-template-areas: "name name" "meta meta" "map flag";
     grid-template-rows: auto auto minmax(0, 1fr);
   }
-  .pop { font-size: clamp(1.35rem, 7.6vw, 2.2rem); }
-  .meta { min-height: clamp(2rem, 9.5vw, 2.8rem); }
+  .pop { font-size: clamp(1.45rem, 8.6vw, 3.5rem); }
+  .meta { min-height: clamp(2.2rem, 11vw, 4.5rem); }
+  /* Tight heights include the space lost to visible mobile browser chrome. */
+  @media (max-height: 560px) {
+    .name { font-size: clamp(1.15rem, 6.2vw, 1.65rem); }
+    .pop { font-size: clamp(1.35rem, 8.1vw, 2rem); }
+    .meta { min-height: clamp(2rem, 10vw, 2.5rem); }
+  }
   .board > .card:last-child .answer-feedback {
     top: auto;
     bottom: 8px;
   }
   .vs { width: clamp(28px, 8vw, 48px); height: clamp(28px, 8vw, 48px); font-size: clamp(.9rem, 4vw, 1.4rem); }
+}
+/* Larger horizontal screens have room for stronger information hierarchy.
+   Keep the compact landscape layout below 701px tall. */
+@media (aspect-ratio > 4/5) and (min-width: 850px) and (min-height: 701px) {
+  .name { font-size: clamp(1.45rem, 2.2vw, 2.15rem); }
+  .pop { font-size: clamp(1.7rem, 2.8vw, 2.65rem); }
+  .meta { min-height: clamp(2.6rem, 4vw, 4rem); }
 }
 /* Short, wide viewports: preserve both choices without a tall media stack. */
 @media (min-aspect-ratio: 1/1) and (max-height: 700px) {

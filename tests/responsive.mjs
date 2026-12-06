@@ -8,7 +8,7 @@ const browsers = { chromium, firefox, webkit };
 assert.ok(browsers[engine], 'Unsupported browser: ' + engine);
 await mkdir('test-results', { recursive: true });
 
-const views = [[320,480],[320,568],[360,640],[375,667],[390,844],[412,915],[430,932],[768,1024],[820,1180],[884,1104],[1024,1366],[568,320],[667,375],[915,412],[1024,600],[1280,720],[1366,768],[1920,1080],[2560,1440],[3440,1440],[3840,2160],[900,900],[800,750],[600,600],[500,500],[280,653]];
+const views = [[320,480],[320,568],[360,640],[375,667],[390,844],[412,915],[430,932],[768,1024],[820,1180],[884,1104],[1024,1366],[568,320],[667,375],[915,412],[1024,600],[1280,720],[1366,768],[1920,1080],[2560,1440],[3440,1440],[3840,2160],[900,900],[800,750],[600,600],[500,500],[280,653],[268,499],[360,600],[412,730],[412,800],[980,1650],[1024,768],[800,1280]];
 const flag = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200"><rect width="300" height="200" fill="red"/><rect width="300" height="100" fill="white"/></svg>');
 const countries = [
   { name: { common: 'Democratic Republic of the Congo' }, population: 1450000000, cca2: 'CD', cca3: 'COD', ccn3: '180', flags: { svg: flag } },
@@ -17,7 +17,11 @@ const countries = [
 const browser = await browsers[engine].launch();
 let failed = 0;
 for (const [width, height] of views) {
-  const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const mobile = width <= 430 && width / height <= .8;
+  const page = await browser.newPage({
+    viewport: { width, height }, reducedMotion: 'reduce',
+    ...(mobile && engine !== 'firefox' ? {isMobile:true,hasTouch:true,deviceScaleFactor:3} : {})
+  });
   const label = width + 'x' + height;
   try {
     await page.route('https://restcountries.com/**', route => route.fulfill({ json: countries, headers: { 'access-control-allow-origin': '*' } }));
@@ -53,10 +57,10 @@ for (const [width, height] of views) {
         assert.ok(endsBefore(lower['.name'],lower['.meta']), stage + ': lower name must precede population');
         assert.ok(endsBefore(lower['.meta'],lower['.outline']) && endsBefore(lower['.meta'],lower['.flag']), stage + ': lower population must precede media');
       }
-      if (width<=430 && width/height<=.8) assert.ok(result.cards[0].w>=width*.9, stage + ': portrait card under 90% of viewport width');
+      if (stacked) assert.ok(result.cards[0].w>=width*.94, stage + ': portrait card under 94% of viewport width');
     }
     await verify('initial');
-    if (['412x915','915x412','320x568','768x1024','1366x768','1920x1080','2560x1440'].includes(label)) {
+    if (['268x499','412x730','412x915','980x1650','915x412','320x568','768x1024','1024x768','1366x768','1920x1080','2560x1440'].includes(label)) {
       await page.screenshot({ path: 'test-results/' + engine + '-' + label + '-initial.png' });
     }
     await page.getByRole('button', { name: 'Elegir Central African Republic' }).click();
@@ -64,11 +68,19 @@ for (const [width, height] of views) {
     assert.equal(await page.locator('.card:disabled').count(), 2, 'Both choices must be disabled during reveal');
     await verify('revealed');
     assert.equal(await page.locator('.pop.emph').first().evaluate(e => getComputedStyle(e).animationName), 'none', 'Reduced motion must disable reveal animation');
-    if (width <= 430 && width / height <= .8) {
-      const size = await page.locator('.pop').first().evaluate(e => parseFloat(getComputedStyle(e).fontSize));
-      assert.ok(Math.abs(size - Math.min(35.2,Math.max(21.6,width*.076))) <= .2, 'Portrait population should use the new larger size');
-      const names = await page.locator('.name').evaluateAll(elements => elements.map(e => parseFloat(getComputedStyle(e).fontSize)));
-      assert.ok(names.every(size => Math.abs(size - Math.min(30.4,Math.max(18.4,width*.052))) <= .2), 'Portrait names should use the larger size');
+    const fontSizes = await page.evaluate(() => ({
+      population:parseFloat(getComputedStyle(document.querySelector('.pop')).fontSize),
+      names:[...document.querySelectorAll('.name')].map(e=>parseFloat(getComputedStyle(e).fontSize))
+    }));
+    if (width / height <= .8) {
+      const short = height <= 560;
+      const pop = short ? Math.min(32,Math.max(21.6,width*.081)) : Math.min(56,Math.max(23.2,width*.086));
+      const name = short ? Math.min(26.4,Math.max(18.4,width*.062)) : Math.min(44,Math.max(20,width*.064));
+      assert.ok(Math.abs(fontSizes.population-pop)<=.2, 'Portrait population size');
+      assert.ok(fontSizes.names.every(s=>Math.abs(s-name)<=.2), 'Portrait name size');
+    } else if (width >= 850 && height >= 701) {
+      assert.ok(fontSizes.population >= Math.min(42.4,Math.max(27.2,width*.028))-.2, 'Large-screen population size');
+      assert.ok(fontSizes.names.every(s=>s>=Math.min(34.4,Math.max(23.2,width*.022))-.2), 'Large-screen name size');
     }
     assert.equal(await page.locator('.card-incorrect .answer-feedback').count(), 1);
     assert.match(await page.locator('.sr-only').innerText(), /Incorrecto/);
@@ -130,6 +142,18 @@ for (const [width, height] of views) {
     await page.locator('.card').first().waitFor();
     assert.match(await page.locator('.score').innerText(), /Mejor:\s*1/);
     await verify('reload with saved record');
+    if (width === 412 && height === 915) {
+      await page.setViewportSize({width:412,height:730});
+      const fits = await page.evaluate(() => {
+        const v=window.visualViewport;
+        return document.documentElement.scrollHeight <= v.height+1 &&
+          [...document.querySelectorAll('.card,.vs,.score')].every(e=> {
+            const r=e.getBoundingClientRect(); return r.top>=-1&&r.bottom<=v.height+1&&r.left>=-1&&r.right<=v.width+1;
+          });
+      });
+      assert.ok(fits,'Layout must adapt when browser chrome reduces available height');
+      console.log('PASS browser chrome resize '+engine);
+    }
     console.log('PASS ' + engine + ' ' + label);
   } catch (error) {
     failed++;
