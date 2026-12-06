@@ -16,13 +16,16 @@ const countries = [
 ];
 const browser = await browsers[engine].launch();
 let failed = 0;
-for (const [width, height] of views) {
-  const mobile = width <= 430 && width / height <= .8;
+// Explicitly emulate phones reporting desktop-sized CSS viewports.
+const wideTouchViews = engine === 'firefox' ? [] : [[768,1024,true],[980,1650,true],[1080,1920,true],[1200,2200,true]];
+for (const [width, height, wideTouch = false] of [...views,...wideTouchViews]) {
+  const mobile = wideTouch || (width <= 430 && width / height <= .8);
+  const mobileCleanup = width / height <= .8 && (width <= 600 || wideTouch);
   const page = await browser.newPage({
     viewport: { width, height }, reducedMotion: 'reduce',
     ...(mobile && engine !== 'firefox' ? {isMobile:true,hasTouch:true,deviceScaleFactor:3} : {})
   });
-  const label = width + 'x' + height;
+  const label = width + 'x' + height + (wideTouch ? '-wide-touch' : '');
   try {
     await page.route('https://restcountries.com/**', route => route.fulfill({ json: countries, headers: { 'access-control-allow-origin': '*' } }));
     await page.goto(process.env.CC_URL || 'http://127.0.0.1:5173/country-clash/');
@@ -54,7 +57,7 @@ for (const [width, height] of views) {
         const endsBefore = (a,b) => a.bottom <= b.y + 1;
         assert.ok(endsBefore(upper['.outline'],upper['.name']) && endsBefore(upper['.flag'],upper['.name']), stage + ': upper media must precede name');
         assert.ok(endsBefore(upper['.name'],upper['.meta']), stage + ': upper population must follow name');
-        if (width <= 600) {
+        if (mobileCleanup) {
           assert.ok(endsBefore(lower['.meta'],lower['.name']), stage + ': phone lower population must precede name');
           assert.ok(endsBefore(lower['.name'],lower['.outline']) && endsBefore(lower['.name'],lower['.flag']), stage + ': phone lower name must precede media');
           assert.ok(Math.abs((first.bottom-upper['.meta'].bottom)-(lower['.meta'].y-second.y))<=1.5, stage + ': population rows must mirror the inner card edges');
@@ -67,18 +70,19 @@ for (const [width, height] of views) {
       if (stacked) assert.ok(result.cards[0].w>=width*.94, stage + ': portrait card under 94% of viewport width');
     }
     await verify('initial');
-    const mobileCleanup = width <= 600 && width / height <= .8;
     const initialUI = await page.evaluate(() => ({
       questionVisible: [...document.querySelectorAll('.card .hidden')].map(e => getComputedStyle(e).display !== 'none'),
+      touch: matchMedia('(hover: none), (pointer: coarse)').matches,
       headerVisible: !!document.querySelector('.top p').getClientRects().length,
       scoreFont: parseFloat(getComputedStyle(document.querySelector('.score')).fontSize),
       scoreWidth: document.querySelector('.score').getBoundingClientRect().width
     }));
+    if (wideTouch) assert.ok(initialUI.touch, 'Wide touch simulation must expose a touch media signal');
     assert.equal(initialUI.questionVisible.length,2,'Both unknown population placeholders must exist');
     assert.ok(initialUI.questionVisible.every(v=>v===!mobileCleanup),'Question visibility must match compact portrait layout');
     assert.ok(initialUI.headerVisible,'Main question must remain visible');
     if(mobileCleanup) {
-      assert.ok(Math.abs(initialUI.scoreFont-Math.min(23.2,Math.max(17.6,width*.05)))<=.2,'Mobile score font size');
+      assert.ok(Math.abs(initialUI.scoreFont-Math.min(35.2,Math.max(17.6,width*.05)))<=.2,'Mobile score font size');
       assert.ok(initialUI.scoreWidth<=width,'Mobile score fits viewport');
       console.log('PASS mobile cleanup '+engine+' '+label);
     }
@@ -89,7 +93,7 @@ for (const [width, height] of views) {
     await page.locator('.pop').first().waitFor();
     assert.equal(await page.locator('.card:disabled').count(), 2, 'Both choices must be disabled during reveal');
     await verify('revealed');
-    if (mobileCleanup && ['268x499','412x730','412x915'].includes(label)) {
+    if (mobileCleanup && (wideTouch || ['268x499','412x730','412x915'].includes(label))) {
       await page.screenshot({path:'test-results/'+engine+'-'+label+'-mirrored-population.png'});
     }
     assert.equal(await page.locator('.pop.emph').first().evaluate(e => getComputedStyle(e).animationName), 'none', 'Reduced motion must disable reveal animation');
@@ -180,6 +184,7 @@ for (const [width, height] of views) {
       assert.ok(fits,'Layout must adapt when browser chrome reduces available height');
       console.log('PASS browser chrome resize '+engine);
     }
+    if (wideTouch) console.log('PASS wide touch layout '+engine+' '+label);
     console.log('PASS ' + engine + ' ' + label);
   } catch (error) {
     failed++;
