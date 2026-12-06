@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { buildProjector, findFeature } from "../geo/countries";
 
 export function CountryCard({
@@ -7,17 +8,22 @@ export function CountryCard({
   size = 360,
   onPick,
   disabled = false,
+  buttonRef,
+  outcome = "",
 }) {
+  const gradientId = useId();
   const feature = findFeature(country);
   const proj = feature ? buildProjector(feature, size) : null;
 
   return (
     <button
-      className="card"
+      className={`card ${outcome ? "card-" + outcome : ""}`}
+      ref={buttonRef}
       type="button"
       disabled={disabled}
       onClick={onPick}
       aria-label={`Elegir ${country.name.common}`}
+      aria-description={showPopulation ? `${Number(country.population).toLocaleString("es-CL")} habitantes` : "Población desconocida"}
     >
       <div className="outline">
         {proj && feature ? (
@@ -29,14 +35,14 @@ export function CountryCard({
             aria-label={`Mapa de ${country.name.common}`}
           >
             <defs>
-              <linearGradient id="grad" x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#1e293b" />
                 <stop offset="100%" stopColor="#0f172a" />
               </linearGradient>
             </defs>
             <path
               d={proj.path(feature)}
-              fill="url(#grad)"
+              fill={`url(#${gradientId})`}
               stroke="#60a5fa"
               strokeWidth="1.2"
             />
@@ -58,12 +64,13 @@ export function CountryCard({
       <div className="meta">
         {showPopulation ? (
           <span className={`pop revealed ${emphasize ? "emph" : ""}`}>
-            {Number(country.population).toLocaleString()} hab.
+            {Number(country.population).toLocaleString("es-CL")} hab.
           </span>
         ) : (
           <span className="hidden">¿Cuál tiene más población?</span>
         )}
       </div>
+      {outcome && <span className="answer-feedback" aria-hidden="true">{outcome === "correct" ? "✓" : "✕"}</span>}
     </button>
   );
 }

@@ -20,11 +20,14 @@ Cada acierto suma un punto. El país que estaba a la derecha (abajo en pantallas
 
 - Siluetas reales de paises usando `world-atlas`, `topojson-client` y `d3-geo`.
 - Comparacion entre bandera, nombre y poblacion de dos paises.
-- Puntaje actual y mejor puntaje de la sesion.
+- Puntaje actual y mejor puntaje guardado localmente.
 - Modales de victoria y derrota, con opción para reiniciar rápidamente.
 - Bloqueo de elecciones durante la revelación y recuperación de errores de carga.
 - Datos locales de respaldo para que GitHub Pages siga funcionando aunque cambie la API publica.
 - Interfaz oscura y responsive para escritorio y telefono.
+
+- Controles con teclado: 1/2, flechas izquierda/derecha en horizontal y arriba/abajo en vertical.
+- Retroalimentación por símbolos, foco visible y respeto por movimiento reducido.
 
 ## Tecnologias
 

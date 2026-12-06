@@ -55,8 +55,13 @@ for (const [width, height] of views) {
     await page.locator('.pop').first().waitFor();
     assert.equal(await page.locator('.card:disabled').count(), 2, 'Both choices must be disabled during reveal');
     await verify('revealed');
+    assert.equal(await page.locator('.card-incorrect .answer-feedback').count(), 1);
+    assert.match(await page.locator('.sr-only').innerText(), /Incorrecto/);
     await page.locator('.modal').waitFor();
     await verify('loss modal');
+    assert.equal(await page.locator('.modal button').evaluate(e => e === document.activeElement), true);
+    await page.keyboard.press('Tab');
+    assert.equal(await page.locator('.modal button').evaluate(e => e === document.activeElement), true);
     if (['412x915','915x412','1366x768'].includes(label)) {
       await page.screenshot({ path: 'test-results/' + engine + '-' + label + '-loss.png' });
     }
@@ -64,7 +69,10 @@ for (const [width, height] of views) {
     await page.locator('.modal').waitFor({ state:'detached' });
     await verify('restart');
     assert.equal(await page.locator('.card:disabled').count(), 0);
-    await page.getByRole('button', { name: 'Elegir Democratic Republic of the Congo' }).click();
+    const correctCard = page.getByRole('button', { name: 'Elegir Democratic Republic of the Congo' });
+    const correctIndex = await correctCard.evaluate(e => Array.from(document.querySelectorAll('.card')).indexOf(e));
+    await page.keyboard.press(correctIndex === 0 ? '1' : '2');
+    await page.locator('.card-correct .answer-feedback').waitFor();
     await page.getByRole('heading', { name: '¡Ganaste!' }).waitFor();
     await verify('win modal');
     assert.match(await page.locator('.score').innerText(), /Puntaje:\s*1/);
@@ -72,6 +80,10 @@ for (const [width, height] of views) {
     await page.locator('.modal').waitFor({ state: 'detached' });
     await verify('restart after win');
     assert.match(await page.locator('.score').innerText(), /Mejor:\s*1/);
+    await page.reload();
+    await page.locator('.card').first().waitFor();
+    assert.match(await page.locator('.score').innerText(), /Mejor:\s*1/);
+    await verify('reload with saved record');
     console.log('PASS ' + engine + ' ' + label);
   } catch (error) {
     failed++;

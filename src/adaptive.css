@@ -107,3 +107,23 @@
   .card, .btn { transition: none; }
   .pop.revealed.emph, .modal, .modal-backdrop { animation: none; }
 }
+
+/* Feedback uses a symbol as well as color; no new layout space is consumed. */
+.card { position: relative; }
+.card:disabled { cursor: default; opacity: 1; }
+.card:disabled:hover { transform: none; }
+.card:focus-visible, .btn:focus-visible { outline: 3px solid #93c5fd; outline-offset: -4px; }
+.card.card-correct { border-color: #4ade80; box-shadow: inset 0 0 0 2px #4ade80; }
+.card.card-incorrect { border-color: #f87171; box-shadow: inset 0 0 0 2px #f87171; }
+.answer-feedback {
+  position: absolute; top: 8px; right: 8px; z-index: 1;
+  display: grid; place-items: center; width: 28px; height: 28px;
+  border-radius: 50%; background: #14532d; color: white;
+  font-size: 1.05rem; font-weight: 900; line-height: 1;
+  pointer-events: none;
+}
+.card-incorrect .answer-feedback { background: #991b1b; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
