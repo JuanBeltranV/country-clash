@@ -18,6 +18,8 @@
   padding: clamp(8px, 3vh, 42px) clamp(8px, 2vw, 18px);
   align-items: center;
 }
+/* Center the VS in its grid cell, including the single-column portrait layout. */
+.board > .vs { justify-self: center; align-self: center; }
 .card {
   width: 100%;
   height: 100%;

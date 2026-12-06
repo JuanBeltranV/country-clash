@@ -25,17 +25,26 @@ for (const [width, height] of views) {
     await page.locator('.card').first().waitFor();
     assert.equal(await page.locator('.card').count(), 2);
     async function verify(stage) {
+      await page.mouse.move(0, 0); // Measure resting geometry, not hover effects.
       const result = await page.evaluate(() => {
         const bounds = e => { const r = e.getBoundingClientRect(); return { x:r.x, y:r.y, w:r.width, h:r.height, right:r.right, bottom:r.bottom }; };
         const elements = [...document.querySelectorAll('.top,.board,.footer,.card,.outline,.flag,.name,.meta,.pop,.score,.vs,.modal')];
         const cards = [...document.querySelectorAll('.card')];
-        return { scrollWidth:document.documentElement.scrollWidth, scrollHeight:document.documentElement.scrollHeight, elements:elements.map(bounds), cards:cards.map(bounds), media:[...document.querySelectorAll('.outline,.flag')].map(bounds), contained:cards.every(card => {const c=bounds(card);return [...card.querySelectorAll('.outline,.flag,.name,.meta,.pop')].every(e=>{const r=bounds(e);return r.x>=c.x-1&&r.y>=c.y-1&&r.right<=c.right+1&&r.bottom<=c.bottom+1;});}) };
+        return { scrollWidth:document.documentElement.scrollWidth, scrollHeight:document.documentElement.scrollHeight, elements:elements.map(bounds), cards:cards.map(bounds), vs:bounds(document.querySelector('.vs')), media:[...document.querySelectorAll('.outline,.flag')].map(bounds), contained:cards.every(card => {const c=bounds(card);return [...card.querySelectorAll('.outline,.flag,.name,.meta,.pop')].every(e=>{const r=bounds(e);return r.x>=c.x-1&&r.y>=c.y-1&&r.right<=c.right+1&&r.bottom<=c.bottom+1;});}) };
       });
       assert.ok(result.scrollWidth <= width+1 && result.scrollHeight <= height+1, stage + ': document overflow');
       for (const r of result.elements) assert.ok(r.x>=-1 && r.y>=-1 && r.right<=width+1 && r.bottom<=height+1, stage + ': element outside viewport ' + JSON.stringify(r));
       assert.ok(result.contained, stage + ': content outside card');
       assert.ok(result.media.every(r=>r.w>=24&&r.h>=24), stage + ': map or flag too small');
       assert.ok(Math.abs(result.cards[0].w-result.cards[1].w)<=1 && Math.abs(result.cards[0].h-result.cards[1].h)<=1, stage + ': unequal cards');
+      const [first, second] = result.cards;
+      const cx = r => r.x + r.w / 2;
+      const cy = r => r.y + r.h / 2;
+      const stacked = second.y >= first.bottom - 1;
+      const targetX = stacked ? (cx(first) + cx(second)) / 2 : (first.right + second.x) / 2;
+      const targetY = stacked ? (first.bottom + second.y) / 2 : (cy(first) + cy(second)) / 2;
+      assert.ok(Math.abs(cx(result.vs) - targetX) <= 1.5, stage + ': VS not horizontally centered');
+      assert.ok(Math.abs(cy(result.vs) - targetY) <= 1.5, stage + ': VS not vertically centered');
       if (width<=430 && width/height<=.8) assert.ok(result.cards[0].w>=width*.9, stage + ': portrait card under 90% of viewport width');
     }
     await verify('initial');
