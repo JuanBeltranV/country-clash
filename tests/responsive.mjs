@@ -20,7 +20,6 @@ let failed = 0;
 const wideTouchViews = engine === 'firefox' ? [] : [[768,1024,true],[980,1650,true],[1080,1920,true],[1200,2200,true]];
 for (const [width, height, wideTouch = false] of [...views,...wideTouchViews]) {
   const mobile = wideTouch || (width <= 430 && width / height <= .8);
-  const mobileCleanup = width / height <= .8 && (width <= 600 || wideTouch);
   const page = await browser.newPage({
     viewport: { width, height }, reducedMotion: 'reduce',
     ...(mobile && engine !== 'firefox' ? {isMobile:true,hasTouch:true,deviceScaleFactor:3} : {})
@@ -31,6 +30,12 @@ for (const [width, height, wideTouch = false] of [...views,...wideTouchViews]) {
     await page.goto(process.env.CC_URL || 'http://127.0.0.1:5173/country-clash/');
     await page.locator('.card').first().waitFor();
     assert.equal(await page.locator('.card').count(), 2);
+    // Headless browsers can report different pointer capabilities even in
+    // non-mobile contexts. Derive the expected layout from capabilities,
+    // not the emulation label, and separately require explicit touch cases.
+    const touchSignal = await page.evaluate(() => matchMedia('(hover: none), (pointer: coarse)').matches);
+    if (wideTouch) assert.ok(touchSignal, 'Wide touch simulation must expose a touch media signal');
+    const mobileCleanup = width / height <= .8 && (width <= 600 || touchSignal);
     async function verify(stage) {
       await page.mouse.move(0, 0); // Measure resting geometry, not hover effects.
       const result = await page.evaluate(() => {
@@ -77,7 +82,7 @@ for (const [width, height, wideTouch = false] of [...views,...wideTouchViews]) {
       scoreFont: parseFloat(getComputedStyle(document.querySelector('.score')).fontSize),
       scoreWidth: document.querySelector('.score').getBoundingClientRect().width
     }));
-    if (wideTouch) assert.ok(initialUI.touch, 'Wide touch simulation must expose a touch media signal');
+    assert.equal(initialUI.touch,touchSignal,'Pointer capabilities must stay stable');
     assert.equal(initialUI.questionVisible.length,2,'Both unknown population placeholders must exist');
     assert.ok(initialUI.questionVisible.every(v=>v===!mobileCleanup),'Question visibility must match compact portrait layout');
     assert.ok(initialUI.headerVisible,'Main question must remain visible');
@@ -93,9 +98,6 @@ for (const [width, height, wideTouch = false] of [...views,...wideTouchViews]) {
     await page.locator('.pop').first().waitFor();
     assert.equal(await page.locator('.card:disabled').count(), 2, 'Both choices must be disabled during reveal');
     await verify('revealed');
-    if (mobileCleanup && (wideTouch || ['268x499','412x730','412x915'].includes(label))) {
-      await page.screenshot({path:'test-results/'+engine+'-'+label+'-mirrored-population.png'});
-    }
     assert.equal(await page.locator('.pop.emph').first().evaluate(e => getComputedStyle(e).animationName), 'none', 'Reduced motion must disable reveal animation');
     const fontSizes = await page.evaluate(() => ({
       population:parseFloat(getComputedStyle(document.querySelector('.pop')).fontSize),
@@ -113,6 +115,8 @@ for (const [width, height, wideTouch = false] of [...views,...wideTouchViews]) {
     }
     assert.equal(await page.locator('.card-incorrect .answer-feedback').count(), 1);
     assert.match(await page.locator('.sr-only').innerText(), /Incorrecto/);
+    // Never insert a screenshot before assertions on a transient reveal.
+    // CSS-scale captures avoid expensive full-DPR PNG encoding.
     await page.locator('.modal').waitFor();
     await verify('loss modal');
     assert.equal(await page.locator('.modal button').evaluate(e => e === document.activeElement), true);
@@ -159,6 +163,11 @@ for (const [width, height, wideTouch = false] of [...views,...wideTouchViews]) {
     }
     assert.ok(peak.width <= width+1 && peak.height <= height+1, 'Animation causes viewport overflow');
     console.log('PASS animation ' + engine + ' ' + label);
+    if (mobileCleanup && (wideTouch || ['268x499','412x730','412x915'].includes(label))) {
+      // The game timer can complete during image encoding, so capture only
+      // after all reveal assertions, without requiring another transient state.
+      await page.screenshot({path:'test-results/'+engine+'-'+label+'-mirrored-population.png',scale:'css'});
+    }
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.getByRole('heading', { name: '¡Ganaste!' }).waitFor();
     await verify('win modal');
