@@ -1,142 +1,64 @@
-import { useEffect, useState } from "react";
+import { useEffect, useReducer, useRef } from "react";
 import { fetchCountries } from "./api/restCountries";
 import { CountryCard } from "./components/CountryCard";
-
-function pickTwoFirst(arr) {
-  return [arr[0], arr[1]];
-}
-
-function shuffleCountries(countries) {
-  const shuffled = [...countries];
-
-  for (let i = shuffled.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-
-  return shuffled;
-}
+import { gameReducer, initialGame, shuffleCountries } from "./game/engine.js";
 
 const REVEAL_DELAY_MS = 1200;
 
 export default function Game() {
-  const [pool, setPool] = useState([]);
-  const [nextIndex, setNextIndex] = useState(2);
-  const [loading, setLoading] = useState(true);
-
-  const [score, setScore] = useState(0);
-  const [bestScore, setBestScore] = useState(0);
-
-  const [leftCountry, setLeftCountry] = useState(null);
-  const [rightCountry, setRightCountry] = useState(null);
-
-  const [leftRevealed, setLeftRevealed] = useState(false);
-  const [rightRevealed, setRightRevealed] = useState(false);
-  const [emphasizeNow, setEmphasizeNow] = useState(false);
-
-  const [lostModalOpen, setLostModalOpen] = useState(false);
-  const [lastScore, setLastScore] = useState(0);
+  const [state, dispatch] = useReducer(gameReducer, initialGame);
+  const resultButton = useRef(null);
+  const { phase, pool, left, right, score, bestScore, leftKnown, round } = state;
+  const ended = phase === "won" || phase === "lost";
+  const revealing = phase === "revealing";
 
   useEffect(() => {
-    (async () => {
+    if (phase !== "loading") return;
+    let cancelled = false;
+    async function load() {
       try {
         const data = await fetchCountries();
-        const shuffled = shuffleCountries(data);
-
-        if (shuffled.length < 2) {
-          console.error("No hay suficientes países para jugar");
-          return;
-        }
-
-        const [a, b] = pickTwoFirst(shuffled);
-
-        setPool(shuffled);
-        setLeftCountry(a);
-        setRightCountry(b);
-        setNextIndex(2);
-        setScore(0);
-        setBestScore(0);
-        setLeftRevealed(false);
-        setRightRevealed(false);
-
-        console.log("Países disponibles:", shuffled.length);
-        console.log("Puntaje máximo posible:", shuffled.length - 2);
-      } finally {
-        setLoading(false);
+        if (!cancelled) dispatch({ type: "LOADED", pool: shuffleCountries(data) });
+      } catch {
+        if (!cancelled) dispatch({ type: "LOAD_FAILED" });
       }
-    })();
-  }, []);
-
-  function resetRunWithSamePool() {
-    if (pool.length < 2) return;
-
-    const shuffled = shuffleCountries(pool);
-    const [a, b] = pickTwoFirst(shuffled);
-
-    setPool(shuffled);
-    setLeftCountry(a);
-    setRightCountry(b);
-    setNextIndex(2);
-    setScore(0);
-    setLeftRevealed(false);
-    setRightRevealed(false);
-    setEmphasizeNow(false);
-    setLostModalOpen(false);
-  }
-
-  function advanceWithRightAsNewLeft(nextScoreValue) {
-    if (!rightCountry || pool.length < 2) return;
-
-    if (nextIndex >= pool.length) {
-      setLastScore(nextScoreValue);
-      setBestScore((prev) => Math.max(prev, nextScoreValue));
-      setLostModalOpen(true);
-      return;
     }
+    load();
+    return () => { cancelled = true; };
+  }, [phase]);
 
-    setLeftCountry(rightCountry);
-    setRightCountry(pool[nextIndex]);
-    setLeftRevealed(true);
-    setRightRevealed(false);
-    setEmphasizeNow(false);
-    setNextIndex((idx) => idx + 1);
-  }
+  useEffect(() => {
+    if (!revealing) return;
+    const timer = setTimeout(() => dispatch({ type: "RESOLVE", round }), REVEAL_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [revealing, round]);
 
-  function choose(side) {
-    if (!leftCountry || !rightCountry) return;
+  useEffect(() => {
+    if (ended) resultButton.current?.focus();
+  }, [ended]);
 
-    setLeftRevealed(true);
-    setRightRevealed(true);
-    setEmphasizeNow(true);
-
-    const leftPop = leftCountry.population;
-    const rightPop = rightCountry.population;
-    const chosenPop = side === "left" ? leftPop : rightPop;
-    const otherPop = side === "left" ? rightPop : leftPop;
-    const correct = chosenPop >= otherPop;
-
-    setTimeout(() => {
-      if (correct) {
-        const nextScore = score + 1;
-        setScore(nextScore);
-        setBestScore((prev) => Math.max(prev, nextScore));
-        advanceWithRightAsNewLeft(nextScore);
-      } else {
-        setLastScore(score);
-        setBestScore((prev) => Math.max(prev, score));
-        setLostModalOpen(true);
-      }
-    }, REVEAL_DELAY_MS);
-  }
-
-  if (loading || !leftCountry || !rightCountry) {
+  if (phase === "loading") {
     return (
-      <main className="loading-screen">
+      <main className="loading-screen" role="status">
         <div className="loader" aria-hidden="true" />
         <p>Cargando países...</p>
       </main>
     );
   }
+
+  if (phase === "error") {
+    return (
+      <main className="loading-screen">
+        <p role="alert">No se pudieron cargar suficientes países.</p>
+        <button className="btn btn-primary" onClick={() => dispatch({ type: "RETRY" })}>
+          Reintentar
+        </button>
+      </main>
+    );
+  }
+
+  const choose = side => dispatch({ type: "CHOOSE", side, round });
+  const restart = () => dispatch({ type: "RESTART", pool: shuffleCountries(pool) });
 
   return (
     <div className="wrapper">
@@ -145,20 +67,22 @@ export default function Game() {
         <p>¿Qué país tiene más población?</p>
       </header>
 
-      <main className="board" aria-hidden={lostModalOpen}>
+      <main className="board" aria-hidden={ended}>
         <CountryCard
-          country={leftCountry}
-          showPopulation={leftRevealed}
-          emphasize={emphasizeNow}
+          country={left}
+          showPopulation={leftKnown || revealing || ended}
+          emphasize={revealing}
           size={360}
+          disabled={phase !== "playing"}
           onPick={() => choose("left")}
         />
         <div className="vs">VS</div>
         <CountryCard
-          country={rightCountry}
-          showPopulation={rightRevealed}
-          emphasize={emphasizeNow}
+          country={right}
+          showPopulation={revealing || ended}
+          emphasize={revealing}
           size={360}
+          disabled={phase !== "playing"}
           onPick={() => choose("right")}
         />
       </main>
@@ -169,14 +93,14 @@ export default function Game() {
         </div>
       </footer>
 
-      {lostModalOpen && (
+      {ended && (
         <div className="modal-backdrop">
-          <div className="modal">
-            <h2>Perdiste</h2>
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="result-title">
+            <h2 id="result-title">{phase === "won" ? "¡Ganaste!" : "Perdiste"}</h2>
             <p className="modal-sub">
-              Puntaje obtenido: <b>{lastScore}</b>
+              Puntaje obtenido: <b>{score}</b>
             </p>
-            <button className="btn btn-primary" onClick={resetRunWithSamePool}>
+            <button ref={resultButton} className="btn btn-primary" onClick={restart}>
               Reiniciar partida
             </button>
           </div>

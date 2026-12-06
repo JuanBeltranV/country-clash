@@ -6,6 +6,7 @@ export function CountryCard({
   emphasize = false,
   size = 360,
   onPick,
+  disabled = false,
 }) {
   const feature = findFeature(country);
   const proj = feature ? buildProjector(feature, size) : null;
@@ -13,6 +14,8 @@ export function CountryCard({
   return (
     <button
       className="card"
+      type="button"
+      disabled={disabled}
       onClick={onPick}
       aria-label={`Elegir ${country.name.common}`}
     >
