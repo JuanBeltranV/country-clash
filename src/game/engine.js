@@ -1,7 +1,7 @@
 // Pure state transitions: one accepted answer and one resolution per round.
 export const initialGame = {
   phase: "loading", pool: [], left: null, right: null, nextIndex: 2,
-  score: 0, bestScore: 0, leftKnown: false, correct: null, round: 0,
+  score: 0, bestScore: 0, leftKnown: false, correct: null, selectedSide: null, round: 0,
 };
 
 export function shuffleCountries(countries, random = Math.random) {
@@ -39,7 +39,7 @@ export function gameReducer(state, action) {
           !["left", "right"].includes(action.side)) return state;
       const chosen = action.side === "left" ? state.left : state.right;
       const other = action.side === "left" ? state.right : state.left;
-      return { ...state, phase: "revealing", correct: chosen.population >= other.population };
+      return { ...state, phase: "revealing", selectedSide: action.side, correct: chosen.population >= other.population };
     }
     case "RESOLVE": {
       if (state.phase !== "revealing" || action.round !== state.round) return state;
@@ -54,7 +54,7 @@ export function gameReducer(state, action) {
       return {
         ...state, phase: "playing", left: state.right,
         right: state.pool[state.nextIndex], nextIndex: state.nextIndex + 1,
-        score, bestScore, leftKnown: true, correct: null, round: state.round + 1,
+        score, bestScore, leftKnown: true, correct: null, selectedSide: null, round: state.round + 1,
       };
     }
     default:

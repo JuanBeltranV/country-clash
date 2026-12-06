@@ -40,9 +40,21 @@
 .flag { grid-area: flag; display: block; width: 100%; height: 100%; max-height: 180px; min-width: 0; min-height: 0; margin: 0; object-fit: contain; }
 .name { grid-area: name; margin: 0; min-width: 0; min-height: 2.2em; display: grid; place-items: center; overflow-wrap: anywhere; }
 .meta { grid-area: meta; min-width: 0; min-height: 2.5em; display: grid; place-items: center; overflow-wrap: anywhere; }
-.pop { max-width: 100%; font-variant-numeric: tabular-nums; }
-.pop.revealed.emph { animation-name: adaptivePop; }
-@keyframes adaptivePop { 0%,100% { opacity: 1; } 35% { opacity: .72; } }
+.pop {
+  display: inline-block;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.12;
+  transform-origin: center;
+}
+.population-unit { font-size: .68em; white-space: nowrap; }
+.meta { padding-inline: 5%; }
+.pop.revealed.emph { animation: adaptivePop 300ms ease-in-out both; }
+@keyframes adaptivePop {
+  0% { transform: scale(.96); opacity: .8; }
+  55% { transform: scale(1.10); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
 .hidden { line-height: 1.15; }
 .score { max-width: 100%; }
 .modal-backdrop {
@@ -59,7 +71,7 @@
   .vs { width: clamp(32px, 6vw, 64px); height: clamp(32px, 6vw, 64px); font-size: clamp(1rem, 3vw, 2rem); }
   .name { font-size: clamp(1rem, 2.6vw, 1.3rem); }
   .meta { font-size: clamp(.8rem, 1.8vw, 1rem); }
-  .pop { font-size: clamp(.9rem, 2.3vw, 1.3rem); }
+  .pop { font-size: clamp(1.05rem, 3.6vw, 1.45rem); }
 }
 /* Tall viewports: full-width stacked cards. Map and flag sit side by side. */
 @media (max-aspect-ratio: 4/5) {
@@ -83,7 +95,8 @@
   .flag { max-height: 100%; }
   .name { font-size: clamp(1.05rem, 4.6vw, 1.65rem); }
   .meta { font-size: clamp(.85rem, 3.4vw, 1.15rem); min-height: 1.6em; }
-  .pop { font-size: clamp(1rem, 4vw, 1.45rem); }
+  .pop { font-size: clamp(1.15rem, 5.6vw, 1.75rem); }
+  .meta { min-height: max(1.6em, 2rem); }
   .vs { width: clamp(28px, 8vw, 48px); height: clamp(28px, 8vw, 48px); font-size: clamp(.9rem, 4vw, 1.4rem); }
 }
 /* Short, wide viewports: preserve both choices without a tall media stack. */
@@ -98,6 +111,7 @@
   }
   .outline svg, .outline-fallback, .flag { max-height: 100%; }
   .meta { min-height: 1.6em; }
+  .pop { font-size: clamp(1rem, 2.5vw, 1.35rem); }
   .vs { width: clamp(28px, 5vw, 48px); height: clamp(28px, 5vw, 48px); font-size: clamp(.9rem, 2vw, 1.4rem); }
 }
 @media (hover: none), (max-height: 700px) {
@@ -106,4 +120,24 @@
 @media (prefers-reduced-motion: reduce) {
   .card, .btn { transition: none; }
   .pop.revealed.emph, .modal, .modal-backdrop { animation: none; }
+}
+
+/* Feedback uses a symbol as well as color; no new layout space is consumed. */
+.card { position: relative; }
+.card:disabled { cursor: default; opacity: 1; }
+.card:disabled:hover { transform: none; }
+.card:focus-visible, .btn:focus-visible { outline: 3px solid #93c5fd; outline-offset: -4px; }
+.card.card-correct { border-color: #4ade80; box-shadow: inset 0 0 0 2px #4ade80; }
+.card.card-incorrect { border-color: #f87171; box-shadow: inset 0 0 0 2px #f87171; }
+.answer-feedback {
+  position: absolute; top: 8px; right: 8px; z-index: 1;
+  display: grid; place-items: center; width: 28px; height: 28px;
+  border-radius: 50%; background: #14532d; color: white;
+  font-size: 1.05rem; font-weight: 900; line-height: 1;
+  pointer-events: none;
+}
+.card-incorrect .answer-feedback { background: #991b1b; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
 }
