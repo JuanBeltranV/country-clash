@@ -55,6 +55,11 @@ for (const [width, height] of views) {
     await page.locator('.pop').first().waitFor();
     assert.equal(await page.locator('.card:disabled').count(), 2, 'Both choices must be disabled during reveal');
     await verify('revealed');
+    assert.equal(await page.locator('.pop.emph').first().evaluate(e => getComputedStyle(e).animationName), 'none', 'Reduced motion must disable reveal animation');
+    if (width <= 430 && width / height <= .8) {
+      const size = await page.locator('.pop').first().evaluate(e => parseFloat(getComputedStyle(e).fontSize));
+      assert.ok(size >= 18.3, 'Portrait population should be at least 1.15rem');
+    }
     assert.equal(await page.locator('.card-incorrect .answer-feedback').count(), 1);
     assert.match(await page.locator('.sr-only').innerText(), /Incorrecto/);
     await page.locator('.modal').waitFor();
@@ -71,8 +76,35 @@ for (const [width, height] of views) {
     assert.equal(await page.locator('.card:disabled').count(), 0);
     const correctCard = page.getByRole('button', { name: 'Elegir Democratic Republic of the Congo' });
     const correctIndex = await correctCard.evaluate(e => Array.from(document.querySelectorAll('.card')).indexOf(e));
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.keyboard.press(correctIndex === 0 ? '1' : '2');
     await page.locator('.card-correct .answer-feedback').waitFor();
+    const peak = await page.evaluate(() => {
+      const pops = [...document.querySelectorAll('.pop.emph')];
+      const animations = pops.map(pop => pop.getAnimations().find(a => a.animationName === 'adaptivePop'));
+      if (pops.length !== 2 || animations.some(a => !a)) return null;
+      for (const animation of animations) { animation.pause(); animation.currentTime = 165; }
+      const results = pops.map(pop => {
+        const p = pop.getBoundingClientRect();
+        const c = pop.closest('.card').getBoundingClientRect();
+        const name = pop.closest('.card').querySelector('.name').getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(pop);
+        const text = range.getBoundingClientRect();
+        const within = r => r.left >= c.left - 1 && r.right <= c.right + 1 && r.top >= c.top - 1 && r.bottom <= c.bottom + 1;
+        return { scale: new DOMMatrixReadOnly(getComputedStyle(pop).transform).a, contained: within(p) && within(text), noNameOverlap: p.top >= name.bottom - 1 };
+      });
+      const geometry = { results, width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight };
+      return geometry;
+    });
+    assert.ok(peak, 'Both reveal animations must exist');
+    for (const m of peak.results) {
+      assert.ok(Math.abs(m.scale - 1.10) <= .015, 'Reveal must reach 110% scale');
+      assert.ok(m.contained && m.noNameOverlap, 'Animated population exceeds card or overlaps name');
+    }
+    assert.ok(peak.width <= width+1 && peak.height <= height+1, 'Animation causes viewport overflow');
+    console.log('PASS animation ' + engine + ' ' + label);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.getByRole('heading', { name: '¡Ganaste!' }).waitFor();
     await verify('win modal');
     assert.match(await page.locator('.score').innerText(), /Puntaje:\s*1/);

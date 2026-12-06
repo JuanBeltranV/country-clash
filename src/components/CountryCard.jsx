@@ -64,7 +64,7 @@ export function CountryCard({
       <div className="meta">
         {showPopulation ? (
           <span className={`pop revealed ${emphasize ? "emph" : ""}`}>
-            {Number(country.population).toLocaleString("es-CL")} hab.
+            {Number(country.population).toLocaleString("es-CL")} <span className="population-unit">hab.</span>
           </span>
         ) : (
           <span className="hidden">¿Cuál tiene más población?</span>
