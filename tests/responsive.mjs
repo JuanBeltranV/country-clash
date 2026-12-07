@@ -127,15 +127,15 @@ for (const [width, height, wideTouch = false] of [...views,...wideTouchViews]) {
         const bounds = e => {const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom};};
         const d=bounds(dialog), b=bounds(button);
         const children=[title,subtitle,button].map(bounds);
-        const textFits=[title,subtitle,button].every(e=>{
+        const textChecks=[title,subtitle,button].map(e=>{
           const range=document.createRange();range.selectNodeContents(e);
           const r=range.getBoundingClientRect(), box=e.getBoundingClientRect();
-          return r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1;
+          return {element:e.tagName, fits:r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1, text:r.toJSON(), box:box.toJSON()};
         });
-        return {d,b,children,textFits,titleFont:parseFloat(getComputedStyle(title).fontSize),subFont:parseFloat(getComputedStyle(subtitle).fontSize),buttonFont:parseFloat(getComputedStyle(button).fontSize)};
+        return {d,b,children,textChecks,titleFont:parseFloat(getComputedStyle(title).fontSize),subFont:parseFloat(getComputedStyle(subtitle).fontSize),buttonFont:parseFloat(getComputedStyle(button).fontSize)};
       });
       assert.ok(m.children.every(r=>r.x>=m.d.x-1&&r.right<=m.d.right+1&&r.y>=m.d.y-1&&r.bottom<=m.d.bottom+1),stage+': result content within dialog');
-      assert.ok(m.textFits,stage+': result text must fit its element');
+      assert.ok(m.textChecks.every(c=>c.fits),stage+': result text must fit its element '+JSON.stringify(m.textChecks.filter(c=>!c.fits)));
       assert.ok(m.children[0].bottom<=m.children[1].y+1&&m.children[1].bottom<=m.children[2].y+1,stage+': result content must not overlap');
       if(mobileCleanup) {
         assert.ok(m.d.w>=Math.min(width-24,width*.92,1080)-1,stage+': portrait dialog width');
