@@ -118,7 +118,40 @@ for (const [width, height, wideTouch = false] of [...views,...wideTouchViews]) {
     // Never insert a screenshot before assertions on a transient reveal.
     // CSS-scale captures avoid expensive full-DPR PNG encoding.
     await page.locator('.modal').waitFor();
+    async function verifyResultDialog(stage) {
+      const m = await page.evaluate(() => {
+        const dialog = document.querySelector('.modal');
+        const title = dialog.querySelector('h2');
+        const subtitle = dialog.querySelector('.modal-sub');
+        const button = dialog.querySelector('.btn');
+        const bounds = e => {const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom};};
+        const d=bounds(dialog), b=bounds(button);
+        const children=[title,subtitle,button].map(bounds);
+        const textFits=[title,subtitle,button].every(e=>{
+          const range=document.createRange();range.selectNodeContents(e);
+          const r=range.getBoundingClientRect(), box=e.getBoundingClientRect();
+          return r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1;
+        });
+        return {d,b,children,textFits,titleFont:parseFloat(getComputedStyle(title).fontSize),subFont:parseFloat(getComputedStyle(subtitle).fontSize),buttonFont:parseFloat(getComputedStyle(button).fontSize)};
+      });
+      assert.ok(m.children.every(r=>r.x>=m.d.x-1&&r.right<=m.d.right+1&&r.y>=m.d.y-1&&r.bottom<=m.d.bottom+1),stage+': result content within dialog');
+      assert.ok(m.textFits,stage+': result text must fit its element');
+      assert.ok(m.children[0].bottom<=m.children[1].y+1&&m.children[1].bottom<=m.children[2].y+1,stage+': result content must not overlap');
+      if(mobileCleanup) {
+        assert.ok(m.d.w>=Math.min(width-24,width*.92,1080)-1,stage+': portrait dialog width');
+        assert.ok(Math.abs(m.titleFont-Math.min(64,Math.max(28.8,width*.07)))<=.2,stage+': enlarged title');
+        assert.ok(Math.abs(m.subFont-Math.min(44,Math.max(19.2,width*.046)))<=.2,stage+': enlarged score');
+        assert.ok(Math.abs(m.buttonFont-Math.min(40,Math.max(18.4,width*.044)))<=.2,stage+': enlarged restart text');
+        assert.ok(m.b.h>=48&&m.b.w>=m.d.w*.78,stage+': large touch target');
+      } else {
+        assert.ok(Math.abs(m.d.w-Math.min(520,width-24))<=1,stage+': desktop dialog width unchanged');
+        assert.ok(Math.abs(m.titleFont-Math.min(32,Math.max(25.6,width*.028)))<=.2,stage+': desktop title unchanged');
+        assert.ok(Math.abs(m.buttonFont-16)<=.2,stage+': desktop button unchanged');
+      }
+      console.log('PASS result dialog '+engine+' '+label+' '+stage);
+    }
     await verify('loss modal');
+    await verifyResultDialog('loss');
     assert.equal(await page.locator('.modal button').evaluate(e => e === document.activeElement), true);
     await page.keyboard.press('Tab');
     assert.equal(await page.locator('.modal button').evaluate(e => e === document.activeElement), true);
@@ -171,6 +204,8 @@ for (const [width, height, wideTouch = false] of [...views,...wideTouchViews]) {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.getByRole('heading', { name: '¡Ganaste!' }).waitFor();
     await verify('win modal');
+    await verifyResultDialog('win');
+    if (mobileCleanup && (wideTouch || label==='412x915')) await page.screenshot({path:'test-results/'+engine+'-'+label+'-win-dialog.png',scale:'css'});
     assert.match(await page.locator('.score').innerText(), /Puntaje:\s*1/);
     await page.getByRole('button', { name: 'Reiniciar partida' }).click();
     await page.locator('.modal').waitFor({ state: 'detached' });
